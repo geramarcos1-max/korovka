@@ -86,10 +86,11 @@ export default function Dashboard() {
       setHistData(items)
     } else {
       const PROP = { reembolso_gasto: 'Reembolso de gasto', reparto_ganancias: 'Reparto de ganancias' }
-      const [{ data: ventas }, { data: cortesIn }, { data: salidas }] = await Promise.all([
+      const [{ data: ventas }, { data: cortesIn }, { data: salidas }, { data: pvCobrosHist }] = await Promise.all([
         supabase.from('ventas').select('folio, fecha, total, clientes(nombre)').eq('metodo_pago', 'transferencia').in('estado', ['pagada', 'pendiente', 'degustacion', 'regalado']).order('fecha', { ascending: false }),
         supabase.from('caja_movimientos').select('monto, concepto, created_at').eq('tipo', 'transferencia_salida').eq('referencia_tipo', 'corte_caja').order('created_at', { ascending: false }),
         supabase.from('caja_movimientos').select('monto, concepto, referencia_tipo, created_at, personas(nombre)').eq('tipo', 'transferencia_salida').in('referencia_tipo', ['reembolso_gasto', 'reparto_ganancias']).order('created_at', { ascending: false }),
+        supabase.from('pv_cobros').select('monto, fecha_pago, pv_entregas(puntos_venta(nombre))').order('fecha_pago', { ascending: false }),
       ])
       const items = [
         ...(ventas || []).map(v => ({
@@ -102,6 +103,12 @@ export default function Dashboard() {
           fecha: c.created_at?.slice(0, 10),
           label: c.concepto || 'Corte de caja',
           monto: Math.abs(Number(c.monto)),
+          dir: 'entrada',
+        })),
+        ...(pvCobrosHist || []).map(c => ({
+          fecha: c.fecha_pago,
+          label: `Cobro PV${c.pv_entregas?.puntos_venta?.nombre ? ' · ' + c.pv_entregas.puntos_venta.nombre : ''}`,
+          monto: Number(c.monto),
           dir: 'entrada',
         })),
         ...(salidas || []).map(s => ({
@@ -279,11 +286,16 @@ export default function Dashboard() {
             <div className="card-title">Dinero en banco</div>
             <span style={{ fontSize: 11, color: '#0284c7', fontWeight: 600, opacity: .7 }}>Ver historial →</span>
           </div>
-          <div className="kpi-val" style={{ color: '#0284c7' }}>{fmt(kpis.transferenciaVentas + kpis.cortesCaja - kpis.reembolsosSalida)}</div>
+          <div className="kpi-val" style={{ color: '#0284c7' }}>{fmt(kpis.transferenciaVentas + kpis.cortesCaja + kpis.pvCobrado - kpis.reembolsosSalida)}</div>
           <div style={{ display: 'flex', gap: 16, marginTop: 6, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: 'var(--txt3)' }}>
               Transferencias directas: <strong style={{ color: 'var(--txt2)' }}>{fmt(kpis.transferenciaVentas)}</strong>
             </span>
+            {kpis.pvCobrado > 0 && (
+              <span style={{ fontSize: 12, color: 'var(--txt3)' }}>
+                Cobros PV: <strong style={{ color: 'var(--txt2)' }}>{fmt(kpis.pvCobrado)}</strong>
+              </span>
+            )}
             {kpis.cortesCaja > 0 && (
               <span style={{ fontSize: 12, color: 'var(--txt3)' }}>
                 Cortes de caja: <strong style={{ color: 'var(--txt2)' }}>{fmt(kpis.cortesCaja)}</strong>
