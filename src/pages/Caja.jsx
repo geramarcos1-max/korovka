@@ -431,11 +431,14 @@ export default function Caja() {
     const monto = parseMonto(editTransForm.monto)
     const concepto = editTransForm.concepto || 'Transferencia entre personas'
     const proposito = editTransForm.proposito || 'corte_caja'
-    const [r1, r2] = await Promise.all([
-      supabase.from('caja_movimientos').update({ persona_id: editTransForm.de_persona_id, monto: -monto, concepto, referencia_tipo: proposito }).eq('id', editTransForm.salidaId),
-      supabase.from('caja_movimientos').update({ persona_id: editTransForm.a_persona_id,  monto,        concepto, referencia_tipo: proposito }).eq('id', editTransForm.entradaId),
-    ])
-    const err = r1.error || r2.error
+    const updates = [
+      supabase.from('caja_movimientos').update({ persona_id: editTransForm.de_persona_id || null, monto: -monto, concepto, referencia_tipo: proposito }).eq('id', editTransForm.salidaId),
+    ]
+    if (editTransForm.entradaId) {
+      updates.push(supabase.from('caja_movimientos').update({ persona_id: editTransForm.a_persona_id || null, monto, concepto, referencia_tipo: proposito }).eq('id', editTransForm.entradaId))
+    }
+    const results = await Promise.all(updates)
+    const err = results.find(r => r.error)?.error
     if (err) { setEditTransSaving(false); setEditTransErr(err.message); return }
     setEditTransSaving(false); setEditTransModal(false); load()
   }
